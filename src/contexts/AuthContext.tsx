@@ -1,0 +1,165 @@
+import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { supabase } from '../lib/supabase'
+
+interface ClientRow {
+  id: string
+  name: string | null
+  slug: string | null
+  act_id: string | null
+  ig_user_id: string | null
+  ig_page_id: string | null
+  status: number | null
+}
+
+export interface AuthProfile {
+  id: string
+  client_id: string | null
+  full_name: string | null
+  email: string | null
+  role: 'client' | 'admin'
+  client: ClientRow | null
+}
+
+interface AuthState {
+  profile: AuthProfile | null
+  loading: boolean
+  signIn: (email: string, password: string, remember?: boolean) => Promise<{ error: string | null }>
+  signOut: () => Promise<void>
+}
+
+const AuthContext = createContext<AuthState | null>(null)
+
+function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
+  return Promise.race([
+    Promise.resolve(promise),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
+  ])
+}
+
+async function fetchProfile(userId: string, email?: string): Promise<AuthProfile | null> {
+  let profileData, profileError
+  try {
+    const res = await withTimeout(
+      supabase.from('profiles').select('*').eq('id', userId).single(),
+      6000
+    )
+    profileData = res.data
+    profileError = res.error
+  } catch {
+    return null
+  }
+  if (profileError || !profileData) return null
+
+  let client: ClientRow | null = null
+  if (profileData.client_id) {
+    const { data } = await supabase
+      .from('clients')
+      .select('*')
+      .eq('id', profileData.client_id)
+      .single()
+    client = data
+  }
+
+  return {
+    id: profileData.id,
+    client_id: profileData.client_id,
+    full_name: profileData.full_name,
+    email: email ?? null,
+    role: profileData.role as 'client' | 'admin',
+    client,
+  }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [profile, setProfile] = useState<AuthProfile | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  useEffect(() => {
+    let done = false
+    const safetyTimeout = setTimeout(() => {
+      if (!done) { done = true; setLoading(false) }
+    }, 8000)
+
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (done) return
+      done = true
+      clearTimeout(safetyTimeout)
+      if (session?.user) {
+        const noRemember = localStorage.getItem('mindor_remember') === 'false'
+        const tabAlive = sessionStorage.getItem('mindor_tab') === '1'
+        if (noRemember && !tabAlive) {
+          await supabase.auth.signOut()
+          setLoading(false)
+          return
+        }
+        try {
+          const p = await fetchProfile(session.user.id, session.user.email)
+          setProfile(p)
+        } catch { /* ignore */ }
+      }
+      setLoading(false)
+    }).catch(() => {
+      if (!done) { done = true; clearTimeout(safetyTimeout); setLoading(false) }
+    })
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+      // Let the dedicated ResetPassword screen handle recovery flow; don't try to load a profile.
+      if (event === 'PASSWORD_RECOVERY') return
+      if (session?.user) {
+        const p = await fetchProfile(session.user.id, session.user.email)
+        if (!p && event === 'SIGNED_IN') {
+          // OAuth (e.g. Google) succeeded but no profile row exists — sign out to prevent loops.
+          await supabase.auth.signOut()
+          setProfile(null)
+          return
+        }
+        setProfile(p)
+      } else {
+        setProfile(null)
+      }
+    })
+
+    return () => { subscription.unsubscribe(); clearTimeout(safetyTimeout) }
+  }, [])
+
+  const signIn = async (email: string, password: string, remember = true) => {
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
+    if (error) return { error: error.message }
+    if (data.user) {
+      const p = await fetchProfile(data.user.id, data.user.email)
+      if (!p) {
+        await supabase.auth.signOut()
+        return { error: 'Perfil não encontrado. Contate o administrador.' }
+      }
+      if (remember) {
+        localStorage.removeItem('mindor_remember')
+        sessionStorage.removeItem('mindor_tab')
+      } else {
+        localStorage.setItem('mindor_remember', 'false')
+        sessionStorage.setItem('mindor_tab', '1')
+      }
+      setProfile(p)
+      setLoading(false)
+    }
+    return { error: null }
+  }
+
+  const signOut = async () => {
+    await supabase.auth.signOut()
+    localStorage.removeItem('mindor_remember')
+    sessionStorage.removeItem('mindor_tab')
+    setProfile(null)
+  }
+
+  return (
+    <AuthContext.Provider value={{ profile, loading, signIn, signOut }}>
+      {children}
+    </AuthContext.Provider>
+  )
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext)
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider')
+  return ctx
+}
