@@ -161,7 +161,7 @@ export default function AppShell() {
             </button>
           ))}
           <button
-            onClick={() => signOut()}
+            onClick={async () => { await signOut(); navigate('/login', { replace: true }); }}
             className="w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all text-muted-foreground hover:bg-muted hover:text-destructive"
           >
             <LogOut className="w-5 h-5" />
