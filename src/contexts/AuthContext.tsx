@@ -29,44 +29,23 @@ interface AuthState {
 
 const AuthContext = createContext<AuthState | null>(null)
 
-function withTimeout<T>(promise: PromiseLike<T>, ms: number): Promise<T> {
-  return Promise.race([
-    Promise.resolve(promise),
-    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('timeout')), ms)),
-  ])
-}
-
 async function fetchProfile(userId: string, email?: string): Promise<AuthProfile | null> {
-  let profileData, profileError
-  try {
-    const res = await withTimeout(
-      supabase.from('profiles').select('*').eq('id', userId).single(),
-      6000
-    )
-    profileData = res.data
-    profileError = res.error
-  } catch {
-    return null
-  }
-  if (profileError || !profileData) return null
+  // Single query with embedded JOIN — avoids 2 sequential round-trips
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('*, client:clients(*)')
+    .eq('id', userId)
+    .single()
 
-  let client: ClientRow | null = null
-  if (profileData.client_id) {
-    const { data } = await supabase
-      .from('clients')
-      .select('*')
-      .eq('id', profileData.client_id)
-      .single()
-    client = data
-  }
+  if (error || !data) return null
 
   return {
-    id: profileData.id,
-    client_id: profileData.client_id,
-    full_name: profileData.full_name,
+    id: data.id,
+    client_id: data.client_id,
+    full_name: data.full_name,
     email: email ?? null,
-    role: profileData.role as 'client' | 'admin',
-    client,
+    role: data.role as 'client' | 'admin',
+    client: (data.client as ClientRow) ?? null,
   }
 }
 
@@ -78,7 +57,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let done = false
     const safetyTimeout = setTimeout(() => {
       if (!done) { done = true; setLoading(false) }
-    }, 8000)
+    }, 3000)
 
     supabase.auth.getSession().then(async ({ data: { session } }) => {
       if (done) return
