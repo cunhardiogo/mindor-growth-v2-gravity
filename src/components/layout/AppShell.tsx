@@ -36,11 +36,11 @@ const ConfiguracoesPage = lazy(() => import('../../features/configuracoes/Config
 
 const navItemsAll = [
   { name: 'Visão Geral',    slug: '/',             icon: LayoutDashboard, adminOnly: false },
-  { name: 'Faturamento',    slug: '/faturamento',  icon: Wallet,          adminOnly: false },
+  { name: 'Faturamento',    slug: '/faturamento',  icon: Wallet,          adminOnly: true  },
   { name: 'Marketing',      slug: '/marketing',    icon: Users,           adminOnly: false },
   { name: 'Instagram',      slug: '/instagram',    icon: Instagram,       adminOnly: false },
-  { name: 'Metas',          slug: '/metas',        icon: Target,          adminOnly: false },
-  { name: 'Linha do Tempo', slug: '/timeline',     icon: BarChart3,       adminOnly: false },
+  { name: 'Metas',          slug: '/metas',        icon: Target,          adminOnly: true  },
+  { name: 'Linha do Tempo', slug: '/timeline',     icon: BarChart3,       adminOnly: true  },
   { name: 'Financeiro',     slug: '/financeiro',   icon: FileText,        adminOnly: true  },
   { name: 'Clientes',       slug: '/clientes',     icon: User,            adminOnly: true  },
 ];
