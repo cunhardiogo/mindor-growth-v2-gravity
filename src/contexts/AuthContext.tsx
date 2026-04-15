@@ -64,6 +64,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       done = true
       clearTimeout(safetyTimeout)
       if (session?.user) {
+        // Detect password recovery flow — don't promote recovery session into a full profile.
+        const hash = typeof window !== 'undefined' ? window.location.hash : ''
+        const pathname = typeof window !== 'undefined' ? window.location.pathname : ''
+        if (hash.includes('type=recovery') || pathname === '/reset-password') {
+          // If the recovery link landed somewhere other than /reset-password, redirect there.
+          if (pathname !== '/reset-password') {
+            window.location.replace('/reset-password' + window.location.hash)
+            return
+          }
+          setLoading(false)
+          return
+        }
         const noRemember = localStorage.getItem('mindor_remember') === 'false'
         const tabAlive = sessionStorage.getItem('mindor_tab') === '1'
         if (noRemember && !tabAlive) {
@@ -83,7 +95,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       // Let the dedicated ResetPassword screen handle recovery flow; don't try to load a profile.
-      if (event === 'PASSWORD_RECOVERY') return
+      // If the recovery link landed elsewhere (e.g. site root), redirect to /reset-password.
+      if (event === 'PASSWORD_RECOVERY') {
+        if (typeof window !== 'undefined' && window.location.pathname !== '/reset-password') {
+          window.location.replace('/reset-password')
+        }
+        return
+      }
       // While the user is on /reset-password, ignore SIGNED_IN and USER_UPDATED events —
       // those are fired by the recovery flow (recovery link + updateUser) and must NOT
       // promote the recovery session into a fully authenticated profile, or /login will
