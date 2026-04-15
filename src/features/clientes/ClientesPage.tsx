@@ -31,7 +31,7 @@ interface ClientRow {
 // ─── Client Detail View ───────────────────────────────────────────────────────
 
 function KpiCard({ label, value, change, status, sub }: {
-  label: string; value: string; change?: string; status?: 'up' | 'down'; sub?: string
+  label: string; value: string; change?: string; status?: 'up' | 'down'; sub?: string; key?: string | number
 }) {
   return (
     <Card className="bg-card border-border">
@@ -114,7 +114,7 @@ function ClientDetailView({ client, onBack }: { client: ClientRow; onBack: () =>
         ) : (
           <>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
-              {metaKPIs.map(k => <KpiCard key={k.label} {...k} />)}
+              {metaKPIs.map(k => <KpiCard key={k.label} label={k.label} value={k.value} change={k.change} status={k.status as 'up' | 'down'} sub={k.sub} />)}
             </div>
             <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
               {secondaryKPIs.map(k => (

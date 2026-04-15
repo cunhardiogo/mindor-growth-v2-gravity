@@ -22,7 +22,20 @@ export function Login() {
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember]   = useState(true)
   const [loading, setLoading]     = useState(false)
-  const [error, setError]         = useState<string | null>(null)
+  const [error, setError]         = useState<string | null>(() => {
+    try {
+      const params = new URLSearchParams(window.location.search)
+      const errorParam = params.get('error')
+      if (errorParam === 'account_not_found') {
+        // Clean URL so refresh doesn't re-show the error
+        const url = new URL(window.location.href)
+        url.searchParams.delete('error')
+        window.history.replaceState({}, '', url.toString())
+        return 'Sua conta Google não está associada a nenhum perfil. Entre em contato com a Mindor.'
+      }
+    } catch { /* ignore */ }
+    return null
+  })
   const [success, setSuccess]     = useState<string | null>(null)
   const navigate = useNavigate()
   const { signIn, profile } = useAuth()

@@ -1,3 +1,4 @@
+import { useState, useMemo } from 'react';
 import {
   TrendingUp,
   Target,
@@ -32,9 +33,27 @@ import { useAsaasData } from '../../hooks/useAsaasData';
 import { toBillingHistory } from '../../adapters/asaasAdapter';
 import { toOverviewKPIs, toSecondaryKPIs } from '../../adapters/metaAdapter';
 
+type Period = '30d' | '6m' | 'year'
+
+function filterByPeriod<T extends { dueDate?: string; paymentDate?: string; dateCreated?: string }>(
+  items: T[],
+  period: Period,
+): T[] {
+  const now = new Date()
+  const cutoff = new Date()
+  if (period === '30d') cutoff.setDate(now.getDate() - 30)
+  else if (period === '6m') cutoff.setMonth(now.getMonth() - 6)
+  else cutoff.setFullYear(now.getFullYear(), 0, 1)
+  return items.filter(p => {
+    const d = new Date(p.paymentDate || p.dueDate || p.dateCreated || '')
+    return !isNaN(d.getTime()) && d >= cutoff
+  })
+}
+
 export default function FaturamentoPage() {
   const { profile } = useAuth();
   const isAdmin = profile?.role === 'admin';
+  const [period, setPeriod] = useState<Period>('6m');
 
   const { data: metaData, loading: metaLoading } = useMetaInsightsLive({
     accountId: profile?.client?.act_id ?? null,
@@ -42,12 +61,20 @@ export default function FaturamentoPage() {
     datePreset: 'last_30d',
   });
 
-  const { payments, loading: asaasLoading } = useAsaasData();
+  const { payments: rawPayments, loading: asaasLoading } = useAsaasData();
 
   const loading = isAdmin ? asaasLoading : metaLoading;
 
+  // Filter out cancelled/refunded and apply period
+  const payments = useMemo(() => {
+    const active = (rawPayments ?? []).filter(
+      (p: any) => !['CANCELLED', 'REFUNDED', 'CHARGEBACK'].includes((p.status ?? '').toUpperCase())
+    )
+    return filterByPeriod(active, period)
+  }, [rawPayments, period])
+
   // Build billing history
-  const billingHistoryData = isAdmin
+  const billingHistoryData = useMemo(() => isAdmin
     ? toBillingHistory(payments)
     : (() => {
         // For client: use meta timeseries spend by month
@@ -63,7 +90,7 @@ export default function FaturamentoPage() {
           receita: 0,
           investimento: Math.round(investimento),
         }))
-      })()
+      })(), [isAdmin, payments, metaData])
 
   const kpis = toOverviewKPIs(metaData)
   const secondary = toSecondaryKPIs(metaData)
@@ -79,13 +106,13 @@ export default function FaturamentoPage() {
           <p className="text-base text-muted-foreground">Acompanhe a saúde financeira e o ROI do seu negócio.</p>
         </div>
         <div className="flex items-center gap-3">
-          <Select defaultValue="6months">
+          <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
             <SelectTrigger className="w-[180px] bg-card border-border">
               <SelectValue placeholder="Período" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="30days">Últimos 30 dias</SelectItem>
-              <SelectItem value="6months">Últimos 6 meses</SelectItem>
+              <SelectItem value="30d">Últimos 30 dias</SelectItem>
+              <SelectItem value="6m">Últimos 6 meses</SelectItem>
               <SelectItem value="year">Este ano</SelectItem>
             </SelectContent>
           </Select>

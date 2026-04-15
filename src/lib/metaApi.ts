@@ -104,14 +104,20 @@ const IG_TOTAL_METRICS = [
   'profile_views', 'website_clicks',
 ]
 
+// Returns YYYY-MM-DD in America/Sao_Paulo timezone (browser TZ for BR clients)
+function toLocalDateString(d: Date): string {
+  return d.toLocaleDateString('sv-SE')
+}
+
 function clampTo30Days(range: { since: string; until: string }) {
-  const since = new Date(range.since)
-  const until = new Date(range.until)
+  // Parse as local midnight to avoid UTC offset shifting the date
+  const since = new Date(range.since + 'T00:00:00')
+  const until = new Date(range.until + 'T00:00:00')
   const diffDays = Math.round((until.getTime() - since.getTime()) / 86400000)
   if (diffDays > 29) {
     const newSince = new Date(until)
     newSince.setDate(newSince.getDate() - 29)
-    return { since: newSince.toISOString().slice(0, 10), until: range.until }
+    return { since: toLocalDateString(newSince), until: range.until }
   }
   return range
 }
@@ -126,9 +132,9 @@ interface IgParams {
 export async function fetchInstagramInsights({ instagramId, datePreset, since, until }: IgParams) {
   const raw = resolveDateRange(datePreset, since, until)
   if (raw.since === raw.until) {
-    const d = new Date(raw.until)
+    const d = new Date(raw.until + 'T00:00:00')
     d.setDate(d.getDate() + 1)
-    raw.until = d.toISOString().slice(0, 10)
+    raw.until = toLocalDateString(d)
   }
   const range = clampTo30Days(raw)
 
@@ -225,7 +231,7 @@ export function resolveDateRange(
 ): { since: string; until: string } {
   if (since && until) return { since, until }
   const now = new Date()
-  const fmt = (d: Date) => d.toISOString().slice(0, 10)
+  const fmt = toLocalDateString
   const presetMap: Record<string, { since: string; until: string }> = {
     today:      { since: fmt(now), until: fmt(now) },
     yesterday:  (() => { const d = new Date(now); d.setDate(d.getDate() - 1); return { since: fmt(d), until: fmt(d) } })(),

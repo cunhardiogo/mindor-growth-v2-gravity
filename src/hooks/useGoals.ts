@@ -75,7 +75,8 @@ export function useGoals(): GoalsData {
       : await query
 
     if (err) {
-      setError(err.message)
+      console.error('[useGoals] Supabase error:', err)
+      setError('Não foi possível carregar as metas. Tente novamente.')
       setLoading(false)
       return
     }

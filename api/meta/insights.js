@@ -12,7 +12,7 @@ export default async function handler(req, res) {
     return res.status(auth.status || 401).json({ error: auth.error || 'Unauthorized' })
   }
 
-  const token = process.env.META_ACCESS_TOKEN || process.env.VITE_META_ACCESS_TOKEN
+  const token = process.env.META_ACCESS_TOKEN
   if (!token) return res.status(500).json({ error: 'META_ACCESS_TOKEN not configured' })
 
   const {

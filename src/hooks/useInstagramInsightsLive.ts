@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import {
   fetchInstagramInsights,
   fetchInstagramAccount,
@@ -20,9 +20,11 @@ export function useInstagramInsightsLive({ instagramId, datePreset, since, until
   const [demographics, setDemographics] = useState<any>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const isCancelledRef = useRef(false)
 
   const load = useCallback(async () => {
     if (!instagramId) return
+    isCancelledRef.current = false
     setLoading(true)
     setError(null)
     try {
@@ -32,18 +34,24 @@ export function useInstagramInsightsLive({ instagramId, datePreset, since, until
         fetchInstagramMedia({ instagramId, limit: 12 }),
         fetchInstagramDemographics({ instagramId }),
       ])
+      if (isCancelledRef.current) return
       setInsights(insightsData)
       setAccount(accountData)
       setMedia(mediaData)
       setDemographics(demographicsData)
     } catch (err: any) {
-      setError(err.message)
+      if (isCancelledRef.current) return
+      console.error('[useInstagramInsightsLive]', err)
+      setError('Não foi possível carregar os dados do Instagram.')
     } finally {
-      setLoading(false)
+      if (!isCancelledRef.current) setLoading(false)
     }
   }, [instagramId, datePreset, since, until])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+    return () => { isCancelledRef.current = true }
+  }, [load])
 
   return { insights, account, media, demographics, loading, error, refetch: load }
 }

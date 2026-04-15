@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { fetchMetaInsights } from '../lib/metaApi'
 
 function getPreviousPeriod(datePreset?: string | null, since?: string | null, until?: string | null) {
   const now = new Date()
-  const fmt = (d: Date) => d.toISOString().slice(0, 10)
+  const fmt = (d: Date) => d.toLocaleDateString('sv-SE')
   const days: Record<string, number> = {
     today: 1, yesterday: 1, last_3d: 3, last_7d: 7,
     last_14d: 14, last_28d: 28, last_30d: 30, last_90d: 90,
@@ -34,19 +34,33 @@ export function usePeriodComparisonLive({ accountId, datePreset, since, until }:
   until?: string | null
 }) {
   const [prevData, setPrevData] = useState<any>(null)
+  const controllerRef = useRef<AbortController | null>(null)
 
   const load = useCallback(async () => {
     if (!accountId) return
     const prev = getPreviousPeriod(datePreset, since, until)
     if (!prev) { setPrevData(null); return }
+
+    controllerRef.current?.abort()
+    const controller = new AbortController()
+    controllerRef.current = controller
+
     try {
-      const rows = await fetchMetaInsights({ accountId, level: 'account', since: prev.since, until: prev.until, breakdown: null })
+      const rows = await fetchMetaInsights(
+        { accountId, level: 'account', since: prev.since, until: prev.until, breakdown: null },
+        controller.signal,
+      )
       setPrevData(rows?.[0] || null)
-    } catch {
+    } catch (e: any) {
+      if (e?.name === 'AbortError') return
       setPrevData(null)
     }
   }, [accountId, datePreset, since, until])
 
-  useEffect(() => { load() }, [load])
+  useEffect(() => {
+    load()
+    return () => { controllerRef.current?.abort() }
+  }, [load])
+
   return prevData
 }

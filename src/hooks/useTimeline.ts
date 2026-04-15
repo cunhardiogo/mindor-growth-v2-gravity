@@ -44,7 +44,8 @@ export function useTimeline(): TimelineData {
       : await query
 
     if (err) {
-      setError(err.message)
+      console.error('[useTimeline] Supabase error:', err)
+      setError('Não foi possível carregar a linha do tempo. Tente novamente.')
       setLoading(false)
       return
     }

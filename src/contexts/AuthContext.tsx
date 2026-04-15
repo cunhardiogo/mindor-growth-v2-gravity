@@ -54,73 +54,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true)
 
   useEffect(() => {
-    let done = false
-    const safetyTimeout = setTimeout(() => {
-      if (!done) { done = true; setLoading(false) }
-    }, 3000)
-
-    supabase.auth.getSession().then(async ({ data: { session } }) => {
-      if (done) return
-      done = true
-      clearTimeout(safetyTimeout)
-      if (session?.user) {
-        // Detect password recovery flow — don't promote recovery session into a full profile.
-        const hash = typeof window !== 'undefined' ? window.location.hash : ''
-        const pathname = typeof window !== 'undefined' ? window.location.pathname : ''
-        if (hash.includes('type=recovery') || pathname === '/reset-password') {
-          // If the recovery link landed somewhere other than /reset-password, redirect there.
-          if (pathname !== '/reset-password') {
-            window.location.replace('/reset-password' + window.location.hash)
-            return
-          }
-          setLoading(false)
-          return
-        }
-        const noRemember = localStorage.getItem('mindor_remember') === 'false'
-        const tabAlive = sessionStorage.getItem('mindor_tab') === '1'
-        if (noRemember && !tabAlive) {
-          await supabase.auth.signOut()
-          setLoading(false)
-          return
-        }
-        try {
-          const p = await fetchProfile(session.user.id, session.user.email)
-          setProfile(p)
-        } catch { /* ignore */ }
-      }
-      setLoading(false)
-    }).catch(() => {
-      if (!done) { done = true; clearTimeout(safetyTimeout); setLoading(false) }
-    })
+    // Safety valve: never leave the app in a permanent loading state
+    const safetyTimeout = setTimeout(() => setLoading(false), 10000)
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
-      // Let the dedicated ResetPassword screen handle recovery flow; don't try to load a profile.
-      // If the recovery link landed elsewhere (e.g. site root), redirect to /reset-password.
+      // PASSWORD_RECOVERY: redirect to reset page, don't load a profile
       if (event === 'PASSWORD_RECOVERY') {
         if (typeof window !== 'undefined' && window.location.pathname !== '/reset-password') {
           window.location.replace('/reset-password')
         }
+        clearTimeout(safetyTimeout)
+        setLoading(false)
         return
       }
-      // While the user is on /reset-password, ignore SIGNED_IN and USER_UPDATED events —
-      // those are fired by the recovery flow (recovery link + updateUser) and must NOT
-      // promote the recovery session into a fully authenticated profile, or /login will
-      // bounce the user to / with a half-valid session after the redirect.
+
+      // On /reset-password, ignore auth events from the recovery flow
       if (typeof window !== 'undefined' && window.location.pathname === '/reset-password') {
-        if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') return
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') {
+          clearTimeout(safetyTimeout)
+          setLoading(false)
+          return
+        }
       }
+
       if (session?.user) {
+        // On initial page load, enforce remember-me and detect recovery hash
+        if (event === 'INITIAL_SESSION') {
+          const hash = typeof window !== 'undefined' ? window.location.hash : ''
+          const pathname = typeof window !== 'undefined' ? window.location.pathname : ''
+          if (hash.includes('type=recovery') || pathname === '/reset-password') {
+            if (pathname !== '/reset-password') {
+              window.location.replace('/reset-password' + window.location.hash)
+              return
+            }
+            clearTimeout(safetyTimeout)
+            setLoading(false)
+            return
+          }
+          const noRemember = localStorage.getItem('mindor_remember') === 'false'
+          const tabAlive = sessionStorage.getItem('mindor_tab') === '1'
+          if (noRemember && !tabAlive) {
+            await supabase.auth.signOut()
+            setProfile(null)
+            clearTimeout(safetyTimeout)
+            setLoading(false)
+            return
+          }
+        }
+
         const p = await fetchProfile(session.user.id, session.user.email)
         if (!p && event === 'SIGNED_IN') {
-          // OAuth (e.g. Google) succeeded but no profile row exists — sign out to prevent loops.
+          // OAuth (e.g. Google) succeeded but no profile row exists — sign out and inform user
           await supabase.auth.signOut()
           setProfile(null)
+          clearTimeout(safetyTimeout)
+          setLoading(false)
+          if (typeof window !== 'undefined') {
+            window.location.href = '/login?error=account_not_found'
+          }
           return
         }
         setProfile(p)
       } else {
         setProfile(null)
       }
+
+      clearTimeout(safetyTimeout)
+      setLoading(false)
     })
 
     return () => { subscription.unsubscribe(); clearTimeout(safetyTimeout) }
@@ -130,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) return { error: error.message }
     if (data.user) {
+      // Validate profile exists before proceeding
       const p = await fetchProfile(data.user.id, data.user.email)
       if (!p) {
         await supabase.auth.signOut()
@@ -142,8 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('mindor_remember', 'false')
         sessionStorage.setItem('mindor_tab', '1')
       }
-      setProfile(p)
-      setLoading(false)
+      // setProfile and setLoading are handled by onAuthStateChange SIGNED_IN event
     }
     return { error: null }
   }

@@ -83,7 +83,8 @@ export default function OverviewPage() {
   }, 0);
 
   const totalSpend = metaData.reduce((s, r) => s + parseFloat(r.spend || '0'), 0);
-  const displayRevenue = totalRevenue > 0 ? totalRevenue : totalSpend;
+  // Only show real conversion revenue; never substitute spend as "receita"
+  const displayRevenue = totalRevenue > 0 ? totalRevenue : null;
 
   const socialIcons = [Instagram, MousePointer2, Eye, User];
   const socialColors = ['text-pink-500', 'text-blue-500', 'text-purple-500', 'text-orange-500'];
@@ -114,7 +115,10 @@ export default function OverviewPage() {
               <div className="animate-pulse bg-white/20 rounded-xl h-12 mb-6" />
             ) : (
               <div className="text-5xl font-normal mb-6 font-space tracking-tight">
-                {formatBRL(displayRevenue)} <span className="text-xl font-normal opacity-70">BRL</span>
+                {displayRevenue !== null
+                  ? <>{formatBRL(displayRevenue)} <span className="text-xl font-normal opacity-70">BRL</span></>
+                  : <span className="text-2xl opacity-70" title="Dados de conversão não configurados">— sem conversões</span>
+                }
               </div>
             )}
             <div className="flex gap-3">
