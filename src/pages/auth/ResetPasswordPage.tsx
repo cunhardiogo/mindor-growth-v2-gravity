@@ -55,11 +55,46 @@ export function ResetPassword() {
     if (password.length < 6) { setError('A senha precisa ter pelo menos 6 caracteres.'); return }
     if (password !== confirm) { setError('As senhas não coincidem.'); return }
     setLoading(true)
+
+    // Ensure we still have a live recovery session before calling updateUser.
+    const { data: { session: activeSession } } = await supabase.auth.getSession()
+    if (!activeSession) {
+      setLoading(false)
+      setError('Sua sessão de recuperação expirou. Solicite um novo link de redefinição.')
+      setStatus('invalid')
+      return
+    }
+
     const { error: updateError } = await supabase.auth.updateUser({ password })
-    setLoading(false)
-    if (updateError) { setError('Não foi possível atualizar a senha. Tente solicitar um novo link.'); return }
+    if (updateError) {
+      setLoading(false)
+      const msg = updateError.message || ''
+      if (msg.includes('same password') || msg.includes('should be different')) {
+        setError('A nova senha deve ser diferente da anterior.')
+      } else if (msg.includes('session') || msg.includes('expired') || msg.includes('JWT')) {
+        setError('Sua sessão de recuperação expirou. Solicite um novo link de redefinição.')
+        setStatus('invalid')
+      } else if (msg.toLowerCase().includes('weak') || msg.toLowerCase().includes('password')) {
+        setError('Senha muito fraca. Use pelo menos 6 caracteres.')
+      } else {
+        setError('Não foi possível atualizar a senha. Tente solicitar um novo link.')
+      }
+      return
+    }
+
+    // Mark success synchronously so the UI confirms before we touch the session.
     setSuccess(true)
-    setTimeout(() => navigate('/login'), 3000)
+    setLoading(false)
+
+    // Sign out the recovery session so the user lands on /login cleanly,
+    // and the AuthContext listener doesn't promote this recovery session
+    // into a fully-authenticated profile (which would cause /login to
+    // redirect to / with a half-valid session).
+    try { await supabase.auth.signOut() } catch { /* ignore */ }
+
+    // Redirect after a short delay so the user can read the success message.
+    if (timerRef.current) clearTimeout(timerRef.current)
+    timerRef.current = setTimeout(() => navigate('/login', { replace: true }), 2500)
   }
 
   const inputStyle: React.CSSProperties = {
@@ -151,6 +186,21 @@ export function ResetPassword() {
             <div role="status" style={{ padding: '12px 14px', background: 'rgba(5,150,105,0.15)', border: '1px solid rgba(5,150,105,0.4)', borderRadius: 8, color: '#34d399', fontSize: 13, lineHeight: 1.6 }}>
               Senha redefinida com sucesso! Redirecionando para o login...
             </div>
+            <button
+              type="button"
+              onClick={() => {
+                if (timerRef.current) clearTimeout(timerRef.current)
+                navigate('/login', { replace: true })
+              }}
+              style={{
+                padding: '11px', background: '#FE5000', border: 'none',
+                borderRadius: 8, color: '#fff', fontSize: 13, fontWeight: 700,
+                cursor: 'pointer', fontFamily: 'Syne, sans-serif', letterSpacing: '.04em',
+                boxShadow: '0 4px 20px rgba(254,80,0,.25)',
+              }}
+            >
+              Ir para o login agora
+            </button>
           </div>
         )}
 

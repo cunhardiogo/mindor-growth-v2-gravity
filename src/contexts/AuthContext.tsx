@@ -84,6 +84,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
       // Let the dedicated ResetPassword screen handle recovery flow; don't try to load a profile.
       if (event === 'PASSWORD_RECOVERY') return
+      // While the user is on /reset-password, ignore SIGNED_IN and USER_UPDATED events —
+      // those are fired by the recovery flow (recovery link + updateUser) and must NOT
+      // promote the recovery session into a fully authenticated profile, or /login will
+      // bounce the user to / with a half-valid session after the redirect.
+      if (typeof window !== 'undefined' && window.location.pathname === '/reset-password') {
+        if (event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'TOKEN_REFRESHED') return
+      }
       if (session?.user) {
         const p = await fetchProfile(session.user.id, session.user.email)
         if (!p && event === 'SIGNED_IN') {
