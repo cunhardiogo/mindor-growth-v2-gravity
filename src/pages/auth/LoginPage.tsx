@@ -145,11 +145,12 @@ export function Login() {
                 </label>
                 <input
                   type="text"
+                  name="email"
                   value={email}
                   onChange={e => { setEmail(e.target.value); setError(null) }}
                   placeholder=""
                   required
-                  autoComplete="off"
+                  autoComplete="username"
                   style={inputStyle}
                   onFocus={e => (e.target.style.borderColor = '#FE5000')}
                   onBlur={e => (e.target.style.borderColor = 'rgba(255,255,255,0.15)')}
@@ -172,6 +173,7 @@ export function Login() {
                 <div style={{ position: 'relative' }}>
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    name="password"
                     value={password}
                     onChange={e => { setPassword(e.target.value); setError(null) }}
                     placeholder="••••••••"
