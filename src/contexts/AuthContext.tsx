@@ -143,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         localStorage.setItem('mindor_remember', 'false')
         sessionStorage.setItem('mindor_tab', '1')
       }
-      // setProfile and setLoading are handled by onAuthStateChange SIGNED_IN event
+      setProfile(p)
     }
     return { error: null }
   }
