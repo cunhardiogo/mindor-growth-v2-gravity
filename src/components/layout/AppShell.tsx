@@ -143,9 +143,7 @@ export default function AppShell() {
   const SidebarContent = () => (
     <>
       <div className="flex items-center gap-2 mb-10">
-        <div className="w-8 h-8 bg-primary rounded-lg flex items-center justify-center">
-          <Zap className="text-white w-5 h-5" />
-        </div>
+        <img src="/logo.jpg" alt="Mindor" className="w-8 h-8 rounded-lg object-cover" />
         <span className="text-xl font-bold tracking-tight">Mindor</span>
       </div>
 
