@@ -15,14 +15,6 @@ interface AsaasData {
   refresh: () => Promise<void>
 }
 
-async function safeCall<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
-  try {
-    return await fn()
-  } catch {
-    return fallback
-  }
-}
-
 export function useAsaasData(): AsaasData {
   const { profile } = useAuth()
   const [balance, setBalance] = useState<AsaasBalance | null>(null)
@@ -41,31 +33,34 @@ export function useAsaasData(): AsaasData {
     }
     setLoading(true)
     setError(null)
-    try {
-      const empty = { data: [] } as any
-      const [balRes, payRes, subRes, txRes, custRes] = await Promise.all([
-        safeCall(() => asaas.finance.balance(), null),
-        safeCall(() => asaas.payments.list({ limit: '100' }), empty),
-        safeCall(() => asaas.subscriptions.list({ limit: '100' }), empty),
-        safeCall(() => asaas.finance.transactions({ limit: '100' }), empty),
-        safeCall(() => asaas.customers.list({ limit: '100' }), empty),
-      ])
+    const failures: string[] = []
 
-      const custList: AsaasCustomer[] = (custRes as any)?.data ?? []
-      const map = new Map<string, string>()
-      for (const c of custList) map.set(c.id, c.name)
-
-      setBalance(balRes)
-      setPayments((payRes as any)?.data ?? [])
-      setSubscriptions((subRes as any)?.data ?? [])
-      setTransactions((txRes as any)?.data ?? [])
-      setCustomers(custList)
-      setCustomerMap(map)
-    } catch (err: any) {
-      setError(err?.message ?? 'Erro ao carregar dados financeiros.')
-    } finally {
-      setLoading(false)
+    async function safeFetch<T>(fn: () => Promise<T>, fallback: T, label: string): Promise<T> {
+      try { return await fn() }
+      catch (e: any) { failures.push(`${label}: ${e?.message ?? 'erro'}`); return fallback }
     }
+
+    const empty = { data: [] } as any
+    const [balRes, payRes, subRes, txRes, custRes] = await Promise.all([
+      safeFetch(() => asaas.finance.balance(), null, 'Saldo'),
+      safeFetch(() => asaas.payments.list({ limit: '100' }), empty, 'Cobranças'),
+      safeFetch(() => asaas.subscriptions.list({ limit: '100' }), empty, 'Assinaturas'),
+      safeFetch(() => asaas.finance.transactions({ limit: '100' }), empty, 'Extrato'),
+      safeFetch(() => asaas.customers.list({ limit: '100' }), empty, 'Clientes'),
+    ])
+
+    const custList: AsaasCustomer[] = (custRes as any)?.data ?? []
+    const map = new Map<string, string>()
+    for (const c of custList) map.set(c.id, c.name)
+
+    setBalance(balRes)
+    setPayments((payRes as any)?.data ?? [])
+    setSubscriptions((subRes as any)?.data ?? [])
+    setTransactions((txRes as any)?.data ?? [])
+    setCustomers(custList)
+    setCustomerMap(map)
+    if (failures.length) setError('Falha em: ' + failures.join(' | '))
+    setLoading(false)
   }, [profile?.id, profile?.role])
 
   useEffect(() => {
