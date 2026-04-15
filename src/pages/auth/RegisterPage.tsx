@@ -32,7 +32,21 @@ export function Register() {
       options: { data: { full_name: name.trim() } },
     })
     setLoading(false)
-    if (signUpError) { setError(signUpError.message); return }
+    if (signUpError) {
+      const msg = signUpError.message
+      if (msg.includes('already registered') || msg.includes('already been registered') || msg.includes('User already')) {
+        setError('Este e-mail já está cadastrado. Use "Esqueci a senha" no login.')
+      } else if (msg.includes('Invalid email') || msg.includes('invalid email')) {
+        setError('E-mail inválido.')
+      } else if (msg.includes('Password should') || msg.includes('password')) {
+        setError('A senha precisa ter pelo menos 6 caracteres.')
+      } else if (msg.includes('rate limit') || msg.includes('too many')) {
+        setError('Muitas tentativas. Aguarde alguns minutos e tente novamente.')
+      } else {
+        setError('Não foi possível criar a conta. Tente novamente.')
+      }
+      return
+    }
     setSuccess(true)
   }
 

@@ -46,7 +46,16 @@ export function Login() {
     setLoading(true)
     const { error: authError } = await signIn(resolveEmail(email), password, remember)
     setLoading(false)
-    if (authError) { setError('Credenciais incorretas.'); return }
+    if (authError) {
+      if (authError.includes('Email not confirmed') || authError.includes('email_not_confirmed')) {
+        setError('E-mail não confirmado. Verifique sua caixa de entrada e clique no link de confirmação.')
+      } else if (authError.includes('Invalid login') || authError.includes('invalid_credentials')) {
+        setError('E-mail ou senha incorretos.')
+      } else {
+        setError('Não foi possível entrar. Tente novamente.')
+      }
+      return
+    }
     navigate('/')
   }
 

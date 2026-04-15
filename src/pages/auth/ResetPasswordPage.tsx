@@ -14,19 +14,35 @@ export function ResetPassword() {
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') {
-        if (timerRef.current) clearTimeout(timerRef.current)
-        setStatus('ready')
+    let resolved = false
+
+    function resolve() {
+      if (resolved) return
+      resolved = true
+      if (timerRef.current) clearTimeout(timerRef.current)
+      setStatus('ready')
+    }
+
+    // Listen for PASSWORD_RECOVERY or SIGNED_IN (some Supabase versions emit SIGNED_IN instead)
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'PASSWORD_RECOVERY') { resolve(); return }
+      // SIGNED_IN after a recovery link also means we have a valid session
+      if (event === 'SIGNED_IN' && session && window.location.hash.includes('type=recovery')) {
+        resolve()
       }
     })
+
+    // Check if session already exists (Supabase may process the hash before this effect runs)
     supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        if (timerRef.current) clearTimeout(timerRef.current)
-        setStatus('ready')
-      }
+      if (session) resolve()
     })
-    timerRef.current = setTimeout(() => setStatus(s => s === 'loading' ? 'invalid' : s), 5000)
+
+    // Generous timeout — production cold starts can be slow
+    timerRef.current = setTimeout(
+      () => setStatus(s => s === 'loading' ? 'invalid' : s),
+      12000
+    )
+
     return () => {
       subscription.unsubscribe()
       if (timerRef.current) clearTimeout(timerRef.current)
